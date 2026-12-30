@@ -1,0 +1,47 @@
+# Internal information in the current files. Your own keywords (Settings) are added at scan time.
+
+[[rules]]
+id = "internal-private-ip"
+description = "Private network address."
+regex = '''(?:^|[^\d.\-])((?:10\.(?:25[0-5]|2[0-4]\d|1?\d?\d)|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d))(?:$|[^\d.])'''
+secretGroup = 1
+
+[[rules]]
+id = "internal-domain"
+description = "Address of an internal host."
+regex = '''(?i)://((?:[a-z0-9\-]+\.)+(?:internal|corp|intranet|lan|local))\b'''
+secretGroup = 1
+keywords = ["://"]
+[[rules.allowlists]]
+regexes = ['''(?i)^host\.docker\.internal$''', '''(?i)^(?:[a-z0-9\-]+\.)*example\.''']
+
+[[rules]]
+id = "internal-home-path"
+description = "Path of a personal user folder."
+regex = '''(?i)(?:\b[a-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)|(?:^|[\s"'=(:])/(?:Users|home)/)([a-z0-9][a-z0-9._\-]{1,40})(?:[\\/])'''
+secretGroup = 1
+keywords = ["users", "home"]
+[[rules.allowlists]]
+regexes = ['''(?i)^(?:public|default|all|user|users|username|your.*|you|name|me|runner|node|app|vscode|ubuntu|root|test|example|someone|foo|dev|jovyan|alice|bob)$''']
+
+[[rules]]
+id = "internal-email"
+description = "Email address."
+regex = '''(?i)\b([a-z0-9][a-z0-9._%+\-]{0,63}@(?:[a-z0-9\-]+\.)+[a-z]{2,24})\b'''
+secretGroup = 1
+keywords = ["@"]
+[[rules.allowlists]]
+regexes = ['''(?i)@(?:[a-z0-9\-]+\.)*(?:example|test|localhost|invalid|domain|email|company|acme)\.[a-z.]+$''', '''(?i)^(?:git|noreply|no-reply|donotreply|user|you|name|your[a-z.]*|test)@''', '''(?i)@users\.noreply\.github\.com$''', '''(?i)\.(?:png|jpe?g|gif|svg|webp|css|js|ts|json|example|test|invalid|local)$''']
+
+[[rules]]
+id = "absolute-path"
+description = "Absolute path of a computer in code."
+path = '''(?i)\.(?:js|mjs|cjs|jsx|ts|tsx|py|cs|java|kt|go|rs|php|rb|ps1|psm1|bat|cmd|sh|vbs|json|ya?ml|toml|xml|ini|config|csproj|props|targets)$'''
+regex = '''(?i)(?:^|[\s"'`=(,\[@])([a-z]:(?:\\{1,2}|/)[a-z0-9_$.\-][^\s"'`<>|*?;,()]{2,})'''
+secretGroup = 1
+[[rules.allowlists]]
+regexes = ['''(?i)^[a-z]:[\\/]+(?:Users[\\/]|Program)''', '''^[A-Za-z]:\\[nrt](?:[A-Z\\]|[^\x00-\x7F])''', '''(?i)^[a-z]:[\\/]+(?:path|to|your|example|foo|bar|x|a|b|tmp|temp|dir|folder|repo|repos|project|projects|work|code|src|some)\b''']
+
+[[allowlists]]
+description = "Generated files and license texts"
+paths = ['''(?i)(?:^|[\\/])(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock|cargo\.lock|uv\.lock|poetry\.lock|composer\.lock|gemfile\.lock|go\.sum|licen[cs]e[^\\/]*|notice[^\\/]*|authors[^\\/]*|third[-_]party[^\\/]*)$''', '''(?i)\.(?:svg|min\.js|min\.css|map|ipynb)$''']

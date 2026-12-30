@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+# Scan results: repository names, paths, emails and addresses of this computer
+/data/
+src-tauri/gen/
+*.log
+.env
+.env.*
+!.env.example
+*.db
+*.pem
+*.key
+*.pfx
+*.p12

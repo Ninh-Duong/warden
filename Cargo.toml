@@ -1,0 +1,13 @@
+[workspace]
+members = ["crates/warden-core", "src-tauri"]
+resolver = "2"
+
+# Less debug info: much faster links with the GNU toolchain.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = "s"
+strip = true

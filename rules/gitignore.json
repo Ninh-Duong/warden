@@ -1,0 +1,17 @@
+{
+  "stacks": [
+    { "markers": [], "expect": { ".env": ".env", ".env.production": ".env.*", "server.key": "*.key", "cert.pfx": "*.pfx" } },
+    { "markers": ["package.json"], "expect": { "node_modules/x.js": "node_modules/" } },
+    { "markers": ["pyproject.toml", "requirements.txt", "setup.py"], "expect": { ".venv/x": ".venv/", "__pycache__/x.pyc": "__pycache__/" } },
+    { "markers": ["Cargo.toml"], "expect": { "target/x": "target/" } },
+    { "markers": [".csproj", ".sln", ".slnx"], "expect": { "bin/x.dll": "bin/", "obj/x.json": "obj/", "appsettings.Local.json": "appsettings.Local.json" } }
+  ],
+  "sensitive": {
+    "high": [".env", ".env.*", "*.pfx", "*.p12", "*.jks", "*.keystore", "id_rsa", "id_ed25519", "id_ecdsa", "secrets.json", "credentials.json", ".pgpass", ".netrc"],
+    "medium": ["*.pem", "*.key", "*.bak", "*.sqlite", "*.sqlite3", "*.db", "*.mdf", "*.dump"],
+    "low": ["*.log"]
+  },
+  "sample_words": ["example", "sample", "template", "dist", "defaults"],
+  "important_files": ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "uv.lock", "poetry.lock", "Cargo.lock", "go.sum", "packages.lock.json", ".env.example", ".env.sample", ".env.template", "Dockerfile", ".dockerignore", "package.json", "pyproject.toml", "Cargo.toml", "go.mod", "README.md", "*.csproj", "*.sln", "*.slnx"],
+  "important_dirs": ["src", "lib", "app", "migrations", "tests", "test"]
+}

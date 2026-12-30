@@ -1,0 +1,507 @@
+# Problems in code, and data of this computer that is sent away. Read by Opengrep.
+# The part of an id after the dot is the language; Warden shows the part before it.
+# Written for Warden: the rules of Semgrep may not be redistributed.
+rules:
+
+  # ---------- Problems in code ----------
+
+  - id: sql-injection.js
+    languages: [js, ts]
+    severity: WARNING
+    message: SQL text is built from variables.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: $SQL
+          - pattern-either: [{ pattern: "`...${$X}...`" }, { pattern: '"..." + $X' }, { pattern: "$A + $X" }]
+          - metavariable-regex: { metavariable: $SQL, regex: '(?is)[$@f]*["''`]+\s*(?:select\s.+\sfrom|insert\s+into|update\s.+\sset|delete\s+from|exec(?:ute)?)\s' }
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($Q, ...)
+              - pattern: $DB.execute($Q, ...)
+              - pattern: $DB.raw($Q, ...)
+              - pattern: $DB.$queryRawUnsafe($Q, ...)
+              - pattern: $DB.$executeRawUnsafe($Q, ...)
+          - focus-metavariable: $Q
+
+  - id: sql-injection.py
+    languages: [python]
+    severity: WARNING
+    message: SQL text is built from variables.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: $SQL
+          - pattern-either: [{ pattern: 'f"...{$X}..."' }, { pattern: '"..." + $X' }, { pattern: '"..." % $X' }, { pattern: '"...".format(...)' }]
+          - metavariable-regex: { metavariable: $SQL, regex: '(?is)[$@f]*["''`]+\s*(?:select\s.+\sfrom|insert\s+into|update\s.+\sset|delete\s+from|exec(?:ute)?)\s' }
+    pattern-sinks:
+      - patterns:
+          - pattern-either: [{ pattern: "$DB.execute($Q, ...)" }, { pattern: "$DB.executemany($Q, ...)" }, { pattern: "$DB.executescript($Q, ...)" }]
+          - focus-metavariable: $Q
+
+  - id: sql-injection.cs
+    languages: [csharp]
+    severity: WARNING
+    message: SQL text is built from variables.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern: $SQL
+          - pattern-either: [{ pattern: '$"...{$X}..."' }, { pattern: '"..." + $X' }]
+          - metavariable-regex: { metavariable: $SQL, regex: '(?is)[$@f]*["''`]+\s*(?:select\s.+\sfrom|insert\s+into|update\s.+\sset|delete\s+from|exec(?:ute)?)\s' }
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new SqlCommand($Q, ...)
+              - pattern: new NpgsqlCommand($Q, ...)
+              - pattern: new MySqlCommand($Q, ...)
+              - pattern: new SqliteCommand($Q, ...)
+              - pattern: $C.CommandText = $Q
+              - pattern: $DB.FromSqlRaw($Q, ...)
+              - pattern: $DB.ExecuteSqlRaw($Q, ...)
+              - pattern: $DB.ExecuteSqlRawAsync($Q, ...)
+              - pattern: $DB.SqlQueryRaw<$T>($Q, ...)
+              - pattern: $DB.Query<$T>($Q, ...)
+              - pattern: $DB.QueryAsync<$T>($Q, ...)
+              - pattern: $DB.ExecuteAsync($Q, ...)
+          - focus-metavariable: $Q
+
+  - id: command-injection.js
+    languages: [js, ts]
+    severity: ERROR
+    message: A shell command is built from variables.
+    patterns:
+      - pattern-either:
+          - pattern: exec(`...${$X}...`, ...)
+          - pattern: execSync(`...${$X}...`, ...)
+          - pattern: exec("..." + $X, ...)
+          - pattern: execSync("..." + $X, ...)
+          - pattern: $CP.exec(`...${$X}...`, ...)
+          - pattern: $CP.execSync(`...${$X}...`, ...)
+          - pattern: $CP.exec("..." + $X, ...)
+          - pattern: $CP.execSync("..." + $X, ...)
+
+  - id: command-injection.py
+    languages: [python]
+    severity: ERROR
+    message: A shell command is built from variables.
+    patterns:
+      - pattern-either:
+          - pattern: os.system($C)
+          - pattern: os.popen($C)
+          - pattern: subprocess.$F($C, ..., shell=True, ...)
+      - metavariable-pattern:
+          metavariable: $C
+          pattern-either: [{ pattern: 'f"...{$X}..."' }, { pattern: '"..." + $X' }, { pattern: '"..." % $X' }, { pattern: '"...".format(...)' }]
+
+  - id: command-injection.cs
+    languages: [csharp]
+    severity: ERROR
+    message: A shell command is built from variables.
+    patterns:
+      - pattern-either:
+          - pattern: Process.Start($P, $A)
+          - pattern: new ProcessStartInfo($P, $A)
+          - pattern: "new ProcessStartInfo { ..., FileName = $P, ..., Arguments = $A, ... }"
+      - metavariable-regex: { metavariable: $P, regex: (?i).*(?:cmd|powershell|pwsh|bash|/sh).* }
+      - metavariable-pattern:
+          metavariable: $A
+          pattern-either: [{ pattern: '$"...{$X}..."' }, { pattern: '"..." + $X' }]
+
+  - id: xss.js
+    languages: [js, ts]
+    severity: ERROR
+    message: Text from a request or the address bar is written as HTML.
+    mode: taint
+    pattern-sources:
+      - pattern: location.search
+      - pattern: location.hash
+      - pattern: location.href
+      - pattern: document.referrer
+      - pattern: window.name
+      - pattern: $REQ.query
+      - pattern: $REQ.params
+      - patterns: [{ pattern: $REQ.body }, { metavariable-regex: { metavariable: $REQ, regex: ^(?:req|request)$ } }]
+    pattern-sanitizers:
+      - pattern: DOMPurify.sanitize(...)
+      - pattern: encodeURIComponent(...)
+      - patterns: [{ pattern: "$F(...)" }, { metavariable-regex: { metavariable: $F, regex: (?i).*(?:esc|sanitiz|encode|parseInt|Number).* } }]
+    pattern-sinks:
+      - patterns: [{ pattern: $E.innerHTML = $X }, { focus-metavariable: $X }]
+      - patterns: [{ pattern: $E.outerHTML = $X }, { focus-metavariable: $X }]
+      - pattern: document.write(...)
+      - pattern: $E.insertAdjacentHTML($W, ...)
+      - pattern: $RES.send(`...${$X}...`)
+      - pattern: $RES.send("..." + $X)
+      - pattern: $RES.send("..." + $X + "...")
+
+  - id: unsafe-html.js
+    languages: [js, ts]
+    severity: WARNING
+    message: A value is written as HTML without cleaning.
+    patterns:
+      - pattern: "<$T ... dangerouslySetInnerHTML={{__html: $X}} />"
+      - pattern-not: '<$T ... dangerouslySetInnerHTML={{__html: "..."}} />'
+      - pattern-not: "<$T ... dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(...)}} />"
+      - pattern-not: "<$T ... dangerouslySetInnerHTML={{__html: JSON.stringify(...)}} />"
+
+  - id: unsafe-html.cs
+    languages: [csharp]
+    severity: WARNING
+    message: A value is written as HTML without cleaning.
+    patterns: [{ pattern: Html.Raw($X) }, { pattern-not: Html.Raw("...") }]
+
+  - id: tls-check-off.js
+    languages: [js, ts]
+    severity: ERROR
+    message: The certificate of the server is not checked.
+    pattern-either:
+      - pattern: "({ rejectUnauthorized: false })"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
+
+  - id: tls-check-off.py
+    languages: [python]
+    severity: ERROR
+    message: The certificate of the server is not checked.
+    pattern-either:
+      - patterns: [{ pattern: "$L.$F(..., verify=False, ...)" }, { metavariable-regex: { metavariable: $F, regex: ^(?:get|post|put|patch|delete|head|request|stream|Client|AsyncClient|Session)$ } }]
+      - pattern: ssl._create_unverified_context(...)
+      - pattern: $C.verify_mode = ssl.CERT_NONE
+
+  - id: tls-check-off.cs
+    languages: [csharp]
+    severity: ERROR
+    message: The certificate of the server is not checked.
+    pattern-either:
+      - pattern: HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+      - pattern: $H.ServerCertificateCustomValidationCallback = (...) => true
+      - pattern: "new HttpClientHandler { ..., ServerCertificateCustomValidationCallback = (...) => true, ... }"
+      - pattern: ServicePointManager.ServerCertificateValidationCallback = (...) => true
+      - pattern: ServicePointManager.ServerCertificateValidationCallback += (...) => true
+
+  - id: cors-open.js
+    languages: [js, ts]
+    severity: ERROR
+    message: Any website may call this with the user's cookies.
+    pattern-either:
+      - pattern: "cors({ ..., origin: true, ..., credentials: true, ... })"
+      - pattern: "cors({ ..., credentials: true, ..., origin: true, ... })"
+      - pattern: 'cors({ ..., origin: "*", ..., credentials: true, ... })'
+
+  - id: cors-open.py
+    languages: [python]
+    severity: ERROR
+    message: Any website may call this with the user's cookies.
+    pattern: $A.add_middleware(CORSMiddleware, ..., allow_origins=["*"], ..., allow_credentials=True, ...)
+
+  - id: cors-open.cs
+    languages: [csharp]
+    severity: ERROR
+    message: Any website may call this with the user's cookies.
+    pattern: $P.SetIsOriginAllowed((...) => true)
+
+  - id: unsafe-deserialization.py
+    languages: [python]
+    severity: ERROR
+    message: Loading this data can run code hidden in it.
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: marshal.loads(...)
+      - patterns: [{ pattern: yaml.load(...) }, { pattern-not: "yaml.load(..., Loader=$L.SafeLoader)" }, { pattern-not: "yaml.load(..., Loader=SafeLoader)" }, { pattern-not: "yaml.load(..., yaml.SafeLoader)" }, { pattern-not: "yaml.load(..., Loader=$L.CSafeLoader)" }]
+
+  - id: unsafe-deserialization.cs
+    languages: [csharp]
+    severity: ERROR
+    message: Loading this data can run code hidden in it.
+    pattern-either:
+      - pattern: new BinaryFormatter()
+      - pattern: new NetDataContractSerializer()
+      - pattern: new LosFormatter()
+      - pattern: TypeNameHandling.All
+      - pattern: TypeNameHandling.Auto
+      - pattern: TypeNameHandling.Objects
+
+  - id: unsafe-deserialization.js
+    languages: [js, ts]
+    severity: ERROR
+    message: Loading this data can run code hidden in it.
+    patterns:
+      - pattern: $S.unserialize(...)
+      - pattern-inside: |
+          $S = require("node-serialize")
+          ...
+
+  - id: debug-on.py
+    languages: [python]
+    severity: WARNING
+    message: Debug mode is on.
+    pattern-either:
+      - pattern: $APP.run(..., debug=True, ...)
+      - patterns: [{ pattern: DEBUG = True }, { pattern-not-inside: "if ...: ..." }]
+
+  # ---------- Data of this computer that is sent away ----------
+
+  - id: local-data-sent.js
+    languages: [js, ts]
+    severity: ERROR
+    message: Information about this computer is sent over the network.
+    mode: taint
+    pattern-sources: &js_local
+      - pattern: $OS.homedir()
+      - pattern: $OS.hostname()
+      - pattern: $OS.userInfo()
+      - pattern: $OS.networkInterfaces()
+      - pattern: homedir()
+      - pattern: hostname()
+      - pattern: userInfo()
+      - pattern: networkInterfaces()
+      - patterns:
+          - pattern-either: [{ pattern: process.env.$V }, { pattern: 'process.env["$V"]' }]
+          - metavariable-regex: { metavariable: $V, regex: ^(?:USERPROFILE|HOME|HOMEPATH|APPDATA|LOCALAPPDATA|COMPUTERNAME|USERNAME|USER|USERDOMAIN|LOGONSERVER)$ }
+      - pattern: __dirname
+      - pattern: __filename
+      - pattern: process.cwd()
+    pattern-sinks: &js_send
+      - pattern: fetch(...)
+      - pattern: axios(...)
+      - patterns: [{ pattern: $C.$M(...) }, { metavariable-regex: { metavariable: $C, regex: (?i)^(?:axios|got|superagent|https?|ky)$ } }, { metavariable-regex: { metavariable: $M, regex: ^(?:get|post|put|patch|delete|request|send)$ } }]
+      - pattern: navigator.sendBeacon(...)
+      - patterns: [{ pattern: $S.send(...) }, { metavariable-regex: { metavariable: $S, regex: (?i)^(?:ws|socket|websocket|xhr|sock)$ } }]
+      - patterns: [{ pattern: $S.write(...) }, { metavariable-regex: { metavariable: $S, regex: (?i)^(?:req|request|socket|sock|client)$ } }]
+      - pattern: $T.sendMail(...)
+
+  - id: local-data-sent.js-files # the same across files; it loses values inside some objects, so both run
+    languages: [js, ts]
+    severity: ERROR
+    message: Information about this computer is sent over the network.
+    mode: taint
+    options: { interfile: true, taint_intrafile: true }
+    pattern-sources: *js_local
+    pattern-sinks: *js_send
+
+  - id: local-path-in-response.js
+    languages: [js, ts]
+    severity: WARNING
+    message: A path or a stack trace of the server is sent to the caller.
+    mode: taint
+    pattern-sources:
+      - pattern: $E.stack
+      - pattern: __dirname
+      - pattern: __filename
+      - pattern: process.cwd()
+      - pattern: $OS.homedir()
+    pattern-sanitizers: [{ pattern: "path.basename(...)" }, { patterns: [{ pattern: "$FS.$READ(...)" }, { metavariable-regex: { metavariable: $READ, regex: ^(?:read|exists|stat|sendFile).* } }] }]
+    pattern-sinks:
+      - patterns:
+          - pattern-either: [{ pattern: $RES.json(...) }, { pattern: $RES.send(...) }, { pattern: $RES.end(...) }, { pattern: "$RES.status(...).json(...)" }, { pattern: "$RES.status(...).send(...)" }]
+          - metavariable-regex: { metavariable: $RES, regex: ^(?:res|response|reply|c|ctx)$ }
+
+  - id: private-store-sent.js
+    languages: [js, ts]
+    severity: ERROR
+    message: Passwords or keys stored on this computer are sent over the network.
+    mode: taint
+    pattern-sources: &private_js
+      - patterns: [{ pattern: '"$S"' }, { metavariable-regex: &stores { metavariable: $S, regex: '(?i).*(?:\.ssh\b|id_rsa|id_ed25519|login data|\bcookies(?:\.sqlite)?$|local state|logins\.json|key4\.db|\.aws[\\/]+credentials|\.git-credentials|\.docker[\\/]+config\.json|\.kube[\\/]+config|wallet\.dat|exodus|metamask|nkbihfbeogaeaoehlefnkodbefgpgknn|\.credentials\.json).*' } }]
+    pattern-sinks: *js_send
+
+  - id: private-store-sent.js-files # the same across files; it loses values inside some objects, so both run
+    languages: [js, ts]
+    severity: ERROR
+    message: Passwords or keys stored on this computer are sent over the network.
+    mode: taint
+    options: { interfile: true, taint_intrafile: true }
+    pattern-sources: *private_js
+    pattern-sinks: *js_send
+
+  - id: reads-local-data.js
+    languages: [js, ts]
+    severity: INFO
+    message: Reads information about this computer.
+    pattern-either:
+      - pattern: $OS.homedir()
+      - pattern: $OS.hostname()
+      - pattern: $OS.userInfo()
+      - pattern: $OS.networkInterfaces()
+      - patterns:
+          - pattern-either: [{ pattern: process.env.$V }, { pattern: 'process.env["$V"]' }]
+          - metavariable-regex: { metavariable: $V, regex: ^(?:USERPROFILE|HOME|HOMEPATH|APPDATA|LOCALAPPDATA|COMPUTERNAME|USERNAME|USERDOMAIN|LOGONSERVER)$ }
+
+  - id: local-data-sent.py
+    languages: [python]
+    severity: ERROR
+    message: Information about this computer is sent over the network.
+    mode: taint
+    pattern-sources: &local_py
+      - pattern: os.path.expanduser(...)
+      - pattern: Path.home()
+      - pattern: pathlib.Path.home()
+      - pattern: socket.gethostname()
+      - pattern: platform.node()
+      - pattern: getpass.getuser()
+      - pattern: os.getlogin()
+      - pattern: uuid.getnode()
+      - pattern: winreg.QueryValueEx(...)
+      - pattern: os.getcwd()
+      - pattern: os.path.abspath(...)
+      - pattern: __file__
+      - patterns:
+          - pattern-either: [{ pattern: 'os.environ["$V"]' }, { pattern: 'os.environ.get("$V", ...)' }, { pattern: 'os.getenv("$V", ...)' }]
+          - metavariable-regex: { metavariable: $V, regex: ^(?:USERPROFILE|HOME|HOMEPATH|APPDATA|LOCALAPPDATA|COMPUTERNAME|USERNAME|USER|USERDOMAIN|LOGONSERVER)$ }
+    pattern-sinks: &py_send
+      - patterns: [{ pattern: $C.$M(...) }, { metavariable-regex: { metavariable: $C, regex: (?i)^(?:requests|httpx|session|http_client)$ } }, { metavariable-regex: { metavariable: $M, regex: ^(?:get|post|put|patch|delete|request|send)$ } }]
+      - pattern: urllib.request.urlopen(...)
+      - pattern: urllib.request.Request(...)
+      - patterns: [{ pattern: $S.$M(...) }, { metavariable-regex: { metavariable: $S, regex: (?i)^(?:s|sock|socket|ws|websocket)$ } }, { metavariable-regex: { metavariable: $M, regex: ^(?:send|sendall|sendto)$ } }]
+      - pattern: $S.sendmail(...)
+      - pattern: $S.send_message(...)
+
+  - id: local-data-sent.py-files # the same across files; it loses values inside some objects, so both run
+    languages: [python]
+    severity: ERROR
+    message: Information about this computer is sent over the network.
+    mode: taint
+    options: { interfile: true, taint_intrafile: true }
+    pattern-sources: *local_py
+    pattern-sinks: *py_send
+
+  - id: local-path-in-response.py
+    languages: [python]
+    severity: WARNING
+    message: A path or a stack trace of the server is sent to the caller.
+    mode: taint
+    pattern-sources:
+      - pattern: traceback.format_exc(...)
+      - pattern: os.getcwd()
+      - pattern: os.path.abspath(...)
+    pattern-sanitizers: [{ pattern: "os.path.basename(...)" }, { pattern: "open(...)" }]
+    pattern-sinks:
+      - pattern: jsonify(...)
+      - pattern: JSONResponse(...)
+      - pattern: HTTPException(...)
+      - pattern: HttpResponse(...)
+      - pattern: JsonResponse(...)
+
+  - id: private-store-sent.py
+    languages: [python]
+    severity: ERROR
+    message: Passwords or keys stored on this computer are sent over the network.
+    mode: taint
+    pattern-sources: &private_py
+      - patterns: [{ pattern: '"$S"' }, { metavariable-regex: *stores }]
+    pattern-sinks: *py_send
+
+  - id: private-store-sent.py-files # the same across files; it loses values inside some objects, so both run
+    languages: [python]
+    severity: ERROR
+    message: Passwords or keys stored on this computer are sent over the network.
+    mode: taint
+    options: { interfile: true, taint_intrafile: true }
+    pattern-sources: *private_py
+    pattern-sinks: *py_send
+
+  - id: reads-local-data.py
+    languages: [python]
+    severity: INFO
+    message: Reads information about this computer.
+    pattern-either:
+      - pattern: os.path.expanduser(...)
+      - pattern: Path.home()
+      - pattern: socket.gethostname()
+      - pattern: platform.node()
+      - pattern: getpass.getuser()
+      - pattern: os.getlogin()
+      - pattern: uuid.getnode()
+      - pattern: winreg.QueryValueEx(...)
+      - patterns:
+          - pattern-either: [{ pattern: 'os.environ["$V"]' }, { pattern: 'os.environ.get("$V", ...)' }, { pattern: 'os.getenv("$V", ...)' }]
+          - metavariable-regex: { metavariable: $V, regex: ^(?:USERPROFILE|HOME|HOMEPATH|APPDATA|LOCALAPPDATA|COMPUTERNAME|USERNAME|USERDOMAIN|LOGONSERVER)$ }
+
+  - id: local-data-sent.cs
+    languages: [csharp]
+    severity: ERROR
+    message: Information about this computer is sent over the network.
+    mode: taint
+    pattern-sources: &local_cs
+      - pattern: Environment.GetFolderPath(...)
+      - pattern: Environment.UserName
+      - pattern: Environment.MachineName
+      - pattern: Environment.UserDomainName
+      - pattern: Environment.CurrentDirectory
+      - pattern: Dns.GetHostName()
+      - pattern: NetworkInterface.GetAllNetworkInterfaces()
+      - pattern: Registry.GetValue(...)
+      - pattern: $K.OpenSubKey(...)
+      - pattern: Path.GetFullPath(...)
+      - pattern: Directory.GetCurrentDirectory()
+      - pattern: AppContext.BaseDirectory
+      - pattern: AppDomain.CurrentDomain.BaseDirectory
+      - patterns:
+          - pattern: Environment.GetEnvironmentVariable("$V")
+          - metavariable-regex: { metavariable: $V, regex: ^(?:USERPROFILE|HOME|HOMEPATH|APPDATA|LOCALAPPDATA|COMPUTERNAME|USERNAME|USERDOMAIN|LOGONSERVER)$ }
+    pattern-sinks: &cs_send
+      # Only what is passed: a client that was built with a local path is not sent.
+      - patterns: [{ pattern: "$C.$M(..., $ARG, ...)" }, { focus-metavariable: $ARG }, { metavariable-regex: { metavariable: $M, regex: ^(?:PostAsync|PutAsync|PatchAsync|SendAsync|GetAsync|GetStringAsync|PostAsJsonAsync|PutAsJsonAsync|UploadString|UploadStringTaskAsync|UploadData|UploadFile|UploadValues|DownloadString|SendMailAsync)$ } }]
+
+  - id: local-data-sent.cs-files # the same across files; it loses values inside some objects, so both run
+    languages: [csharp]
+    severity: ERROR
+    message: Information about this computer is sent over the network.
+    mode: taint
+    options: { interfile: true, taint_intrafile: true }
+    pattern-sources: *local_cs
+    pattern-sinks: *cs_send
+
+  - id: local-path-in-response.cs
+    languages: [csharp]
+    severity: WARNING
+    message: A path or a stack trace of the server is sent to the caller.
+    mode: taint
+    pattern-sources:
+      - pattern: $E.StackTrace
+      - patterns: [{ pattern: $E.ToString() }, { metavariable-regex: { metavariable: $E, regex: ^(?:e|ex|exception|error)$ } }]
+      - pattern: Path.GetFullPath(...)
+      - pattern: AppContext.BaseDirectory
+      - pattern: Directory.GetCurrentDirectory()
+      - pattern: $ENV.ContentRootPath
+    pattern-sanitizers: [{ pattern: Path.GetFileName(...) }, { pattern: File.$READ(...) }]
+    pattern-sinks:
+      - patterns: [{ pattern: $F(...) }, { metavariable-regex: { metavariable: $F, regex: ^(?:Ok|BadRequest|Json|Content|Problem|NotFound|StatusCode)$ } }]
+      - pattern: Results.$M(...)
+      - pattern: TypedResults.$M(...)
+      - pattern: $R.WriteAsync(...)
+      - pattern: $R.WriteAsJsonAsync(...)
+
+  - id: private-store-sent.cs
+    languages: [csharp]
+    severity: ERROR
+    message: Passwords or keys stored on this computer are sent over the network.
+    mode: taint
+    pattern-sources: &private_cs
+      - patterns: [{ pattern: '"$S"' }, { metavariable-regex: *stores }]
+    pattern-sinks: *cs_send
+
+  - id: private-store-sent.cs-files # the same across files; it loses values inside some objects, so both run
+    languages: [csharp]
+    severity: ERROR
+    message: Passwords or keys stored on this computer are sent over the network.
+    mode: taint
+    options: { interfile: true, taint_intrafile: true }
+    pattern-sources: *private_cs
+    pattern-sinks: *cs_send
+
+  - id: reads-local-data.cs
+    languages: [csharp]
+    severity: INFO
+    message: Reads information about this computer.
+    pattern-either:
+      - pattern: Environment.GetFolderPath(...)
+      - pattern: Environment.UserName
+      - pattern: Environment.MachineName
+      - pattern: Environment.UserDomainName
+      - pattern: Dns.GetHostName()
+      - pattern: NetworkInterface.GetAllNetworkInterfaces()
+      - pattern: Registry.GetValue(...)
+      - pattern: $K.OpenSubKey(...)

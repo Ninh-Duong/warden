@@ -1,0 +1,3 @@
+class A { async Task B(string id) {
+  var c = new SqlCommand("SELECT * FROM Users WHERE Id = @id", conn); db.Users.FromSqlInterpolated($"SELECT * FROM Users WHERE Id = {id}");
+  Process.Start("notepad.exe", $"{id}"); await client.GetAsync("https://a/" + id); File.WriteAllText(Environment.GetFolderPath(x), await client.GetStringAsync("https://a")); } }

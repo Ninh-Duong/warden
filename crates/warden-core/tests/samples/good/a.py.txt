@@ -1,0 +1,4 @@
+import os, requests, yaml
+cur.execute("SELECT * FROM t WHERE id = %s", (x,)); subprocess.run(["ls", x]); requests.get("https://a", verify=True)
+yaml.load(x, Loader=yaml.SafeLoader); yaml.safe_load(x)
+p = os.path.expanduser("~/.app"); open(p, "w").write(requests.get("https://a").text)

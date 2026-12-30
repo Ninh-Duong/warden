@@ -1,0 +1,8 @@
+const os = require("os");
+db.query("SELECT * FROM t WHERE id = $1", [req.query.id]);
+execFile("git", ["log", x]);
+el.innerHTML = esc(location.hash); el.textContent = location.hash;
+new Agent({ rejectUnauthorized: true }); app.use(cors({ origin: "https://a.b", credentials: true }));
+const cfg = path.join(os.homedir(), ".app"); fs.writeFileSync(cfg, "x"); fetch("https://x.io/version");
+
+res.sendFile(path.join(__dirname, "index.html")); res.json({ ok: true });
